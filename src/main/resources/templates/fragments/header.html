@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+</head>
+<body>
+    <header th:fragment="header">
+        <div class="header">
+            <div class="container">
+                <div class="header-content">
+                    <h1><a href="/calendar" style="text-decoration: none; color: inherit;">Terminarz</a></h1>
+                    <div class="search-form" sec:authorize="isAuthenticated()">
+                        <form action="/search" method="get">
+                            <div class="search-input-container">
+                                <input type="text" name="query" placeholder="Szukaj wydarzeń/użytkowników...">
+                                <button type="submit" class="search-button">
+                                    <i class="fas fa-search"></i> Szukaj
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="header-actions" sec:authorize="isAuthenticated()">
+                        <div class="dropdown">
+                            <button class="btn btn-primary dropdown-toggle">Nowe...</button>
+                            <div class="dropdown-content">
+                                <a href="/events/new" class="dropdown-item">...wydarzenie</a>
+                                <a href="/groups/new" class="dropdown-item">...blok</a>
+                            </div>
+                        </div>
+                        <div class="user-info">
+                            <span sec:authentication="name"></span>
+                            <form th:action="@{/logout}" method="post">
+                                <input type="submit" class="btn" value="Wyloguj">
+                            </form>
+                        </div>
+                    </div>
+                    <div class="header-actions" sec:authorize="!isAuthenticated()">
+                        <a href="/login" class="btn btn-primary">Zaloguj</a>
+                        <a href="/register" class="btn">Rejestracja</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Add some CSS for the header -->
+        <style>
+            .header-content {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }
+            
+            .header-actions {
+                display: flex;
+                gap: 10px;
+                align-items: center;
+            }
+            
+            .user-info {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+            
+            /* Search form styles */
+            .search-form {
+                flex-grow: 1;
+                margin: 0 20px;
+                max-width: 400px;
+            }
+            
+            .search-input-container {
+                display: flex;
+                border: 1px solid #ddd;
+                border-radius: 4px;
+                overflow: hidden;
+            }
+            
+            .search-input-container input[type="text"] {
+                flex-grow: 1;
+                padding: 8px 12px;
+                border: none;
+                outline: none;
+                font-size: 14px;
+            }
+            
+            .search-button {
+                background-color: #f8f9fa;
+                border: none;
+                padding: 8px 15px;
+                cursor: pointer;
+                border-left: 1px solid #ddd;
+                display: flex;
+                align-items: center;
+                gap: 5px;
+            }
+            
+            .search-button:hover {
+                background-color: #e9ecef;
+            }
+            
+            /* Dropdown styles */
+            .dropdown {
+                position: relative;
+                display: inline-block;
+            }
+            
+            .dropdown-content {
+                display: none;
+                position: absolute;
+                background-color: #f9f9f9;
+                min-width: 160px;
+                box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.2);
+                z-index: 1;
+                border-radius: 4px;
+            }
+            
+            .dropdown-item {
+                color: black;
+                padding: 12px 16px;
+                text-decoration: none;
+                display: block;
+            }
+            
+            .dropdown-item:hover {
+                background-color: #f1f1f1;
+            }
+            
+            .dropdown:hover .dropdown-content {
+                display: block;
+            }
+            
+            /* Responsive adjustments */
+            @media (max-width: 768px) {
+                .header-content {
+                    flex-direction: column;
+                    gap: 15px;
+                    padding: 10px 0;
+                }
+                
+                .search-form {
+                    width: 100%;
+                    max-width: 100%;
+                    margin: 10px 0;
+                    order: 2;
+                }
+                
+                .header-actions {
+                    justify-content: space-between;
+                    width: 100%;
+                    order: 3;
+                }
+            }
+        </style>
+    </header>
+</body>
+</html>

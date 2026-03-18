@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Search Events</title>
+    <!-- Include Bootstrap CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css">
+    <!-- Include FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom styles -->
+
+    <meta name="_csrf_header" th:content="${_csrf.headerName}" />
+    <meta name="_csrf_token"  th:content="${_csrf.token}" />
+
+    <style>
+        .btn-outline-primary:hover, .btn-outline-success:hover, .btn-outline-info:hover {
+            color: white;
+        }
+        .tooltip-content {
+            display: none;
+            position: absolute;
+            background: #fff;
+            border: 1px solid #ddd;
+            padding: 10px;
+            border-radius: 5px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            z-index: 1000;
+            width: 250px;
+        }
+        .hover-trigger:hover .tooltip-content {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div th:replace="fragments/header :: header"></div>
+    <div th:replace="fragments/alerts :: alerts"></div>
+    
+    <div class="container mt-4">
+        <h1>Wyszukiwanie Wydarzeń, Bloków i Użytkowników</h1>
+        
+        <!-- Search Form -->
+        <form action="/search" method="get" class="mb-4">
+            <div class="input-group">
+                <input type="text" name="query" class="form-control" placeholder="Szukaj wydarzeń/użytkowników..."
+                       th:value="${searchQuery}" />
+                <button type="submit" class="btn btn-primary">Szukaj</button>
+            </div>
+        </form>
+        
+        <div class="row">
+            <!-- First Column: Groups List -->
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>Wyniki</h5>
+                    </div>
+                    <div class="card-body" style="max-height: 500px; overflow-y: auto;">
+                        <!-- Display search results if a search was performed -->
+                        <div th:if="${searchQuery != null && matchingUsers != null}">
+                            <h6>Wyszukiwanie użytkowników:</h6>
+                            <div th:if="${matchingUsers.isEmpty()}" class="alert alert-info">
+                                Brak użytkowników pasujących do wyszukiwania "<span th:text="${searchQuery}"></span>"
+                            </div>
+                            <div th:each="user : ${matchingUsers}" class="mb-2">
+                                <a th:href="@{/user/{id}(query=${searchQuery}, id=${user.id})}"
+                                   class="btn btn-outline-info btn-sm w-100"
+                                   th:text="${user.username}"></a>
+                            </div>
+                            <hr />
+                        </div>
+                        
+                        <!-- Display search results if a search was performed -->
+                        <div th:if="${searchQuery != null && matchingGroups != null}">
+                            <h6>Wyszukiwanie Bloków:</h6>
+                            <div th:if="${matchingGroups.isEmpty()}" class="alert alert-info">
+                                Brak bloków pasujących do wyszukiwania "<span th:text="${searchQuery}"></span>"
+                            </div>
+                            <div th:each="group : ${matchingGroups}" class="mb-2">
+                                <a th:href="@{/search(query=${searchQuery},groupId=${group.id})}" 
+                                   th:class="${selectedGroup != null && selectedGroup.id == group.id ? 'btn btn-primary btn-sm w-100' : 'btn btn-outline-primary btn-sm w-100'}"
+                                   th:text="${group.name}"></a>
+                            </div>
+                            <hr />
+                        </div>
+                        
+                        <!-- Display search results if a search was performed -->
+                        <div th:if="${searchQuery != null && matchingEvents != null}">
+                            <h6>Wyszukiwanie Wydarzeń:</h6>
+                            <div th:if="${matchingEvents.isEmpty()}" class="alert alert-info">
+                                Brak wydarzeń pasujących do wyszukiwania "<span th:text="${searchQuery}"></span>"
+                            </div>
+                            <div th:each="event : ${matchingEvents}" class="mb-2">
+                                <a th:href="@{/search(query=${searchQuery},groupId=${event.group.id},eventId=${event.id})}" 
+                                   th:class="${selectedEvent != null && selectedEvent.id == event.id ? 'btn btn-success btn-sm w-100' : 'btn btn-outline-success btn-sm w-100'}"
+                                   th:text="${event.name + ' (' + event.group.name + ')'}"></a>
+                            </div>
+                            <hr />
+                        </div>
+                        
+                        <!-- Display user's owned groups -->
+                        <h6>Your Groups:</h6>
+                        <div th:if="${ownedGroups.isEmpty()}" class="alert alert-info">
+                            Nie zarządzasz żadnymi blokami.
+                        </div>
+                        <div th:each="group : ${ownedGroups}" class="mb-2">
+                            <a th:href="@{/search(query=${searchQuery}, groupId=${group.id})}"
+                               th:class="${selectedGroup != null && selectedGroup.id == group.id ? 'btn btn-primary btn-sm w-100' : 'btn btn-outline-primary btn-sm w-100'}"
+                               th:text="${group.name}"></a>
+                        </div>
+                        
+                        <!-- Display user's followed groups -->
+                        <h6 class="mt-3">Followed Groups:</h6>
+                        <div th:if="${followedGroups.isEmpty()}" class="alert alert-info">
+                            Nie obserwujesz żadnych bloków.
+                        </div>
+                        <div th:each="group : ${followedGroups}" class="mb-2">
+                            <a th:href="@{/search(query=${searchQuery}, groupId=${group.id})}"
+                               th:class="${selectedGroup != null && selectedGroup.id == group.id ? 'btn btn-primary btn-sm w-100' : 'btn btn-outline-primary btn-sm w-100'}"
+                               th:text="${group.name}"></a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Second Column: Group Events or Event Details -->
+            <div class="col-md-4">
+                <div class="card" th:if="${selectedGroup != null}">
+                    <div class="card-header">
+                        <h5 th:text="${selectedGroup.name + ' Events'}"></h5>
+                    </div>
+                    <div class="card-body" style="max-height: 500px; overflow-y: auto;">
+                        <p th:text="${selectedGroup.description}" class="mb-3"></p>
+                        
+                        <div class="mb-3 d-flex gap-2">
+                            <a th:if="${isOwner}" th:href="@{/groups/{id}/edit(id=${selectedGroup.id})}" class="btn btn-warning btn-sm">
+                                <i class="fas fa-edit"></i> Edytuj Blok
+                            </a>
+                            
+                            <!-- Add delete button for group -->
+                            <form th:if="${isOwner}"
+                                  th:action="@{/groups/{id}/delete(id=${selectedGroup.id})}"
+                                  onsubmit="return handleDelete(event)"
+                                  style="display:inline;"
+                                  th:attr="data-entity='group'">
+                                <button type="submit"
+                                        class="btn btn-danger btn-sm">
+                                    <i class="fas fa-trash"></i> Usuń Blok
+                                </button>
+                            </form>
+                            <form th:action="@{/api/follows/{id}(id=${selectedGroup.id})}"
+                                  method="post"
+                                  style="display:inline;">
+                                <!-- If you’re using Spring Security’s CSRF protection: -->
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+
+                                <button type="submit"
+                                        class="btn btn-sm"
+                                        th:classappend="${followedGroups.contains(selectedGroup)
+                             ? ' btn-secondary' : ' btn-outline-secondary'}"
+                                        th:text="${followedGroups.contains(selectedGroup)
+                     ? 'Porzuć' : 'Obserwuj'}">
+                                </button>
+                            </form>
+<!--                            <form th:action="@{/api/follows/{id}(id=${selectedGroup.id})}"-->
+<!--                                  method="post"-->
+<!--                                  class="follow-form"-->
+<!--                                  th:attr="data-group-id=${selectedGroup.id}"-->
+<!--                                  style="display:inline;">-->
+<!--                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />-->
+
+<!--                                <button type="submit"-->
+<!--                                        class="btn btn-sm follow-btn"-->
+<!--                                        th:classappend="${followedGroups.contains(selectedGroup)-->
+<!--                         ? ' btn-secondary' : ' btn-outline-secondary'}"-->
+<!--                                        th:text="${followedGroups.contains(selectedGroup)-->
+<!--                         ? 'Porzuć' : 'Obserwuj'}">-->
+<!--                                </button>-->
+<!--                            </form>-->
+                        </div>
+                        
+                        <div th:if="${groupEvents.isEmpty()}" class="alert alert-info">
+                            Brak wydarzeń w bloku.
+                        </div>
+                        
+                        <div th:each="event : ${groupEvents}" class="mb-2">
+                            <a th:href="@{/search(query=${searchQuery},groupId=${selectedGroup.id},eventId=${event.id})}"
+                               th:class="${selectedEvent != null && selectedEvent.id == event.id ? 'btn btn-success btn-sm w-100' : 'btn btn-outline-success btn-sm w-100'}"
+                               th:text="${event.name}"></a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Third Column: Event Details -->
+            <div class="col-md-4">
+                <div class="card" th:if="${selectedEvent != null}">
+                    <div class="card-header">
+                        <h5 th:text="${selectedEvent.name}"></h5>
+                    </div>
+                    <div class="card-body">
+                        <p><strong>Blok:</strong> <span th:text="${selectedEvent.group.name}"></span></p>
+                        <p><strong>Rozpoczęcie:</strong> <span th:text="${#temporals.format(selectedEvent.startDate, 'yyyy-MM-dd HH:mm')}"></span></p>
+                        <p><strong>Zakończenie:</strong> <span th:text="${#temporals.format(selectedEvent.endDate, 'yyyy-MM-dd HH:mm')}"></span></p>
+                        <p><strong>Opis:</strong></p>
+                        <div th:text="${selectedEvent.description}" class="p-2 bg-light rounded"></div>
+                        
+                        <div class="mt-3 d-flex gap-2">
+                            <a th:if="${isOwner}" th:href="@{/events/{id}/edit(id=${selectedEvent.id})}" class="btn btn-warning btn-sm">
+                                <i class="fas fa-edit"></i> Edytuj
+                            </a>
+                            <form th:if="${isOwner}"
+                                  th:action="@{/events/{id}/delete(id=${selectedEvent.id})}"
+                                  onsubmit="return handleDelete(event)"
+                                  style="display:inline;"
+                                  th:attr="data-entity='event'">
+                                <button type="submit"
+                                        class="btn btn-danger btn-sm">
+                                    <i class="fas fa-trash"></i> Usuń
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div th:replace="fragments/footer :: footer"></div>
+    
+    <!-- JavaScript dependencies -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        function handleDelete(event) {
+            event.preventDefault(); // stop the normal form submission
+
+            const form = event.currentTarget;
+            const deleteUrl = form.getAttribute('action');
+            const entityType = form.getAttribute('data-entity'); // "group" or "event" (for custom confirm)
+
+            // Optional: double-check in JS (you already did in the onclick)
+            if (!confirm(`Are you sure you want to delete this ${entityType}?`)) {
+                return false;
+            }
+
+            // Read CSRF header name/value from <meta> tags
+            const csrfHeader = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
+            const csrfToken  = document.querySelector('meta[name="_csrf_token"]').getAttribute('content');
+
+            fetch(deleteUrl, {
+                method: 'DELETE',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Content-Type': 'application/json',
+                    [csrfHeader]: csrfToken
+                }
+            })
+                .then(response => {
+                    if (response.ok) {
+                        // On success, force a reload to /search (keeping the same query string)
+                        //const existingQS = window.location.search; // e.g. "?query=foo&groupId=5"
+                        window.location.href = '/search';
+                    } else {
+                        return response.text().then(text => {
+                            alert(`Delete failed (${response.status}): ` + text);
+                        });
+                    }
+                })
+                .catch(err => {
+                    console.error('Network error on delete:', err);
+                    alert('Network error. Please try again.');
+                });
+
+            return false;
+        }
+    </script>
+
+    <script>
+        document.querySelectorAll('.follow-form').forEach(form => {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+
+                const btn = this.querySelector('.follow-btn');
+                const url = this.getAttribute('action');
+                const csrfInput = this.querySelector('input[name]');
+                const headers = { 'Content-Type': 'application/json' };
+                if (csrfInput) {
+                    headers[csrfInput.getAttribute('name')] = csrfInput.value;
+                }
+
+                fetch(url, { method: 'POST', headers })
+                    .then(response =>
+                        // parse JSON and carry along the original response
+                        response.json()
+                            .catch(() => ({}))
+                            .then(data => ({ response, data }))
+                    )
+                    .then(({ response, data }) => {
+                        // now you can inspect both
+                        const success = data.success ?? response.ok;
+                        const message = data.message || (success
+                            ? 'Operacja zakończona powodzeniem.'
+                            : 'Coś poszło nie tak…');
+
+                        if (success) {
+                            // toggle button classes/text
+                            if (btn.classList.contains('btn-outline-secondary')) {
+                                btn.classList.replace('btn-outline-secondary', 'btn-secondary');
+                                btn.textContent = 'Porzuć';
+                            } else {
+                                btn.classList.replace('btn-secondary', 'btn-outline-secondary');
+                                btn.textContent = 'Obserwuj';
+                            }
+                        }
+
+                        alert(message);
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        alert('Błąd sieci. Spróbuj ponownie.');
+                    });
+            });
+        });
+    </script>
+
+</body>
+</html>

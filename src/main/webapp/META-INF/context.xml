@@ -1,0 +1,4 @@
+<Context>
+    <!-- Prefer application classes over server libraries -->
+    <Loader delegate="false"/>
+</Context>

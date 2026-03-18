@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/head :: head}">
+    <title>Zaloguj</title>
+</head>
+
+
+
+<th:block th:fragment="css-content"></th:block>
+<th:block th:fragment="js-content"></th:block>
+
+
+<body>
+<!-- Header -->
+<header th:replace="~{fragments/header :: header}"></header>
+
+<!-- Main content -->
+<main>
+
+    <div class="auth-container">
+        <h2>Zaloguj</h2>
+
+        <!-- Login success message -->
+        <div th:if="${param.registered}">
+            Registration successful! Please log in.
+        </div>
+
+        <!-- Login error message -->
+        <div th:if="${param.error}">
+            Invalid username or password.
+        </div>
+
+        <!-- Logout message -->
+        <div th:if="${param.logout}">
+            You have been logged out.
+        </div>
+
+        <form th:action="@{/login}" method="post" class="auth-form">
+            <div class="form-group">
+                <label for="username">Nazwa:</label>
+                <input type="text" id="username" name="username" required
+                       class="form-control" autofocus="autofocus"/>
+            </div>
+
+            <div class="form-group">
+                <label for="password">Hasło:</label>
+                <input type="password" id="password" name="password"
+                       required class="form-control"/>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Login</button>
+        </form>
+
+        <div class="auth-links">
+            <p>Nie masz konta? Zarejestruj się <a th:href="@{/register}">tutaj</a></p>
+        </div>
+    </div>
+</main>
+
+<!-- Footer -->
+<footer th:replace="~{fragments/footer :: footer}"></footer>
+
+<!-- Scripts -->
+<div th:replace="~{fragments/scripts :: scripts}"></div>
+</body>
+</html>

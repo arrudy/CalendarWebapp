@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create New Event</title>
+    <style>
+        .container { width: 95%; margin: 0 auto; }
+        .card { border: 1px solid #ddd; margin-bottom: 15px; }
+        .card-header { background-color: #f1f1f1; padding: 10px; border-bottom: 1px solid #ddd; }
+        .card-body { padding: 10px; }
+        .btn { padding: 6px 12px; border: 1px solid #ccc; background-color: #f8f9fa; cursor: pointer; }
+        .btn-primary { background-color: #007bff; color: white; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input, select, textarea { width: 100%; padding: 8px; box-sizing: border-box; }
+        .error { color: red; margin-top: 5px; }
+        .header, .footer { background-color: #f1f1f1; padding: 10px; text-align: center; }
+    </style>
+</head>
+<body>
+<!-- Header -->
+<!--<div class="header">-->
+<!--    <div class="container">-->
+<!--        <h1>Terminarz</h1>-->
+<!--    </div>-->
+<!--</div>-->
+
+<div th:replace="~{fragments/header :: header}"></div>
+
+<!-- Main Content -->
+<div class="container">
+    <div class="card">
+        <div class="card-header">
+            <h2>Utwórz Nowe Wydarzenie</h2>
+        </div>
+        <div class="card-body">
+            <form th:action="@{/events}" method="post" th:object="${event}">
+                <div class="form-group">
+                    <label for="name">Nazwa Wydarzenia</label>
+                    <input type="text" id="name" th:field="*{name}" required>
+                    <span class="error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></span>
+                </div>
+
+                <div class="form-group">
+                    <label for="description">Opis</label>
+                    <textarea id="description" th:field="*{description}" rows="3"></textarea>
+                    <span class="error" th:if="${#fields.hasErrors('description')}" th:errors="*{description}"></span>
+                </div>
+
+                <div class="form-group">
+                    <label for="startDate">Data Rozpoczęcia</label>
+                    <input type="datetime-local" id="startDate" th:field="*{startDate}" required>
+                    <span class="error" th:if="${#fields.hasErrors('startDate')}" th:errors="*{startDate}"></span>
+                </div>
+
+                <div class="form-group">
+                    <label for="endDate">Data Zakończenia</label>
+                    <input type="datetime-local" id="endDate" th:field="*{endDate}" required>
+                    <span class="error" th:if="${#fields.hasErrors('endDate')}" th:errors="*{endDate}"></span>
+                </div>
+
+                <div class="form-group">
+                    <label for="group">Blok Wydarzeń</label>
+                    <select id="group" th:field="*{group}" required>
+                        <option value="">-- Wybierz Blok --</option>
+                        <option th:each="group : ${eventGroups}"
+                                th:value="${group.id}"
+                                th:text="${group.name}"
+                                th:selected="${param.groupId != null && param.groupId[0] == group.id.toString()}">
+                        </option>
+                    </select>
+                    <span class="error" th:if="${#fields.hasErrors('group')}" th:errors="*{group}"></span>
+                </div>
+
+                <div style="display: flex; justify-content: space-between;">
+                    <button type="submit" class="btn btn-primary">Utwórz Wydarzenie</button>
+                    <a class="btn" href="#" onclick="history.back(); return false;">Anuluj</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Footer -->
+<!--<div class="footer">-->
+<!--    <div class="container">-->
+<!--        <p>&copy; 2025 Terminarz Wielodostępowy - Arkadiusz Rudy</p>-->
+<!--    </div>-->
+<!--</div>-->
+<footer th:replace="~{fragments/footer :: footer}"></footer>
+</body>
+</html>

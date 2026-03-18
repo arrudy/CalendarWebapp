@@ -1,0 +1,439 @@
+<!-- notifications‐fragment.html -->
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="notifications">
+    <div id="notifications-container" class="card">
+        <!-- Header with badge and "mark all as read" button -->
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Powiadomienia</h5>
+            <div class="d-flex align-items-center">
+                <span id="notification-badge" class="badge badge-danger" style="display: none; margin-right: 10px;"></span>
+                <button onclick="markAllAsRead()" class="btn btn-sm btn-outline-primary">Odczytaj wszystkie</button>
+            </div>
+        </div>
+
+        <!-- Body: we will now show it and preload notifications automatically -->
+        <div class="card-body" id="notifications-panel" style="padding: 0; display: block;">
+            <div id="notifications-list">
+                <!-- Notifications will be loaded here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- SockJS + STOMP.js for WebSocket notifications -->
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+
+    <script th:inline="javascript">
+        // WebSocket connection
+        let stompClient = null;
+
+        function connectWebSocket() {
+            const socket = new SockJS('/ws');
+            stompClient = Stomp.over(socket);
+
+            stompClient.connect({}, function(frame) {
+                console.log('Connected to WebSocket: ' + frame);
+
+                // Subscribe to personal notifications
+                stompClient.subscribe('/user/queue/notifications', function(notification) {
+                    const notificationData = JSON.parse(notification.body);
+                    addNotification(notificationData);
+                    updateUnreadCount();
+                });
+
+                // Subscribe to unread count updates
+                stompClient.subscribe('/user/queue/notifications/count', function(countMessage) {
+                    const countData = JSON.parse(countMessage.body);
+                    updateNotificationBadge(countData.count);
+                });
+
+            }, function(error) {
+                console.error('Error connecting to WebSocket:', error);
+                // Reconnect after a delay
+                setTimeout(connectWebSocket, 5000);
+            });
+        }
+
+        function disconnectWebSocket() {
+            if (stompClient !== null) {
+                stompClient.disconnect();
+            }
+            console.log("Disconnected from WebSocket");
+        }
+
+        // Load initial notifications (called automatically on load)
+        function loadNotifications() {
+            fetch('/api/notifications', {
+                method: 'GET',
+                credentials: 'same-origin'  // ensure session cookie is sent
+            })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Network response was not OK: ' + response.status);
+                    }
+                    return response.json();
+                })
+                .then(notifications => {
+                    const notificationsList = document.getElementById('notifications-list');
+                    notificationsList.innerHTML = '';
+
+                    if (notifications.length === 0) {
+                        notificationsList.innerHTML = '<div class="no-notifications">Brak powiadomień</div>';
+                        return;
+                    }
+
+                    notifications.forEach(notification => {
+                        addNotificationToList(notification);
+                    });
+                })
+                .catch(error => console.error('Error loading notifications:', error));
+        }
+
+        // Update unread count (badge)
+        function updateUnreadCount() {
+            fetch('/api/notifications/unread/count', {
+                method: 'GET',
+                credentials: 'same-origin'
+            })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Network response was not OK: ' + response.status);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    updateNotificationBadge(data.count);
+                })
+                .catch(error => console.error('Error updating unread count:', error));
+        }
+
+        // Update the red badge with number of unread
+        function updateNotificationBadge(count) {
+            const badge = document.getElementById('notification-badge');
+            if (count > 0) {
+                badge.textContent = count;
+                badge.style.display = 'inline-block';
+            } else {
+                badge.style.display = 'none';
+            }
+        }
+
+        // Add a new notification (from WebSocket)
+        function addNotification(notification) {
+            // Play sound
+            const audio = new Audio('/sounds/notification.wav');
+            audio.play();
+
+            // If panel is visible, prepend to list
+            const panel = document.getElementById('notifications-panel');
+            if (panel && panel.style.display !== 'none') {
+                addNotificationToList(notification);
+            }
+
+            // Show toast
+            showToastNotification(notification);
+        }
+
+        // Append a single notification in the list
+        function addNotificationToList(notification) {
+            const notificationsList = document.getElementById('notifications-list');
+
+            const notificationElement = document.createElement('div');
+            notificationElement.className = `notification-item ${!notification.read ? 'unread' : ''}`;
+            notificationElement.dataset.id = notification.id;
+
+            // Format the creation date
+            const date = new Date(notification.createdAt);
+            const formattedDate = date.toLocaleString();
+
+            // Choose an icon based on type
+            let icon = '';
+            switch(notification.type) {
+                case 'EVENT_CREATED':
+                    icon = '<i class="fas fa-calendar-plus text-success"></i>';
+                    break;
+                case 'EVENT_UPDATED':
+                    icon = '<i class="fas fa-calendar-check text-primary"></i>';
+                    break;
+                case 'EVENT_DELETED':
+                    icon = '<i class="fas fa-calendar-times text-danger"></i>';
+                    break;
+            }
+
+            notificationElement.innerHTML = `
+                <div class="notification-icon">${icon}</div>
+                <div class="notification-content">
+                    <div class="notification-message">${notification.message}</div>
+                    <div class="notification-time">${formattedDate}</div>
+                </div>
+                <div class="notification-actions">
+                    ${!notification.read ? '<button onclick="markAsRead(' + notification.id + ')" class="btn btn-sm btn-outline-secondary">Odczytaj</button>' : ''}
+                </div>
+            `;
+
+            // If there is an associated event, make the message clickable
+            if (notification.event) {
+                const msgElem = notificationElement.querySelector('.notification-message');
+                msgElem.style.cursor = 'pointer';
+                msgElem.addEventListener('click', function() {
+                    window.location.href = '/calendar?id=' + notification.event.id;
+                });
+            }
+
+            // Prepend to the list
+            if (notificationsList.firstChild) {
+                notificationsList.insertBefore(notificationElement, notificationsList.firstChild);
+            } else {
+                notificationsList.appendChild(notificationElement);
+            }
+        }
+
+        // Show a toast in the bottom‐right corner
+        function showToastNotification(notification) {
+            const toast = document.createElement('div');
+            toast.className = 'toast-notification';
+
+            let icon = '';
+            switch(notification.type) {
+                case 'EVENT_CREATED':
+                    icon = '<i class="fas fa-calendar-plus text-success"></i>';
+                    break;
+                case 'EVENT_UPDATED':
+                    icon = '<i class="fas fa-calendar-check text-primary"></i>';
+                    break;
+                case 'EVENT_DELETED':
+                    icon = '<i class="fas fa-calendar-times text-danger"></i>';
+                    break;
+            }
+
+            toast.innerHTML = `
+                <div class="toast-icon">${icon}</div>
+                <div class="toast-content">${notification.message}</div>
+                <button class="toast-close" onclick="closeToast(this.parentNode)">&times;</button>
+            `;
+
+            document.body.appendChild(toast);
+
+            // If there’s an associated event, clicking the toast navigates
+            if (notification.event) {
+                toast.style.cursor = 'pointer';
+                toast.addEventListener('click', function() {
+                    window.location.href = '/calendar?id=' + notification.event.id;
+                });
+            }
+
+            // Auto‐remove after 5 seconds
+            setTimeout(() => {
+                closeToast(toast);
+            }, 5000);
+        }
+
+        function closeToast(toast) {
+            toast.classList.add('toast-closing');
+            setTimeout(() => {
+                if (toast.parentNode) {
+                    toast.parentNode.removeChild(toast);
+                }
+            }, 300);
+        }
+
+        // Mark one notification as “read”
+        function markAsRead(notificationId) {
+            fetch(`/api/notifications/${notificationId}/read`, {
+                method: 'GET',
+                credentials: 'same-origin'
+            })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Network response was not OK: ' + response.status);
+                    }
+                    return response.json();
+                })
+                .then(notification => {
+                    // Update UI: remove “unread” styling and the button
+                    const notificationElement = document.querySelector(`.notification-item[data-id="${notificationId}"]`);
+                    if (notificationElement) {
+                        notificationElement.classList.remove('unread');
+                        const actionBtn = notificationElement.querySelector('.notification-actions button');
+                        if (actionBtn) {
+                            actionBtn.remove();
+                        }
+                    }
+                    // Refresh badge count
+                    updateUnreadCount();
+                })
+                .catch(error => console.error('Error marking notification as read:', error));
+        }
+
+        // Mark all currently “unread” items as read
+        function markAllAsRead() {
+            const unreadNotifications = document.querySelectorAll('.notification-item.unread');
+            unreadNotifications.forEach(notificationEl => {
+                const notificationId = notificationEl.dataset.id;
+                markAsRead(notificationId);
+            });
+        }
+
+        // (We no longer need a toggle—they want automatic loading.)
+
+        // Initialize everything on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            connectWebSocket();
+
+            // 1) Preload the list of notifications immediately
+            loadNotifications();
+
+            // 2) Preload the unread count badge
+            updateUnreadCount();
+
+            // 3) Cleanup on page unload
+            window.addEventListener('beforeunload', disconnectWebSocket);
+        });
+    </script>
+
+    <style>
+        /* Notifications Container */
+        #notifications-container {
+            position: relative;
+        }
+
+        /* Notification Badge */
+        #notification-badge {
+            /*position: absolute;
+            top: -5px;
+            right: -5px;*/
+            border-radius: 50%;
+            min-width: 18px;
+            height: 18px;
+            /*font-size: 10px;*/
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Notifications Panel (now visible by default) */
+        #notifications-panel {
+            /*position: absolute;*//
+            top: 40px;
+            right: 0;
+            /*width: 350px;*/
+            max-height: 400px;
+            background-color: white;
+            border-radius: 5px;
+            /*box-shadow: 0 0 10px rgba(0,0,0,0.2);*/
+            z-index: 1000;
+            overflow: hidden;
+            /* display: none;  ← removed so that panel shows immediately */
+        }
+
+        /* Notifications List */
+        #notifications-list {
+            max-height: 350px;
+            overflow-y: auto;
+        }
+
+        /* No Notifications */
+        .no-notifications {
+            padding: 15px;
+            text-align: center;
+            color: #999;
+        }
+
+        /* Notification Item */
+        .notification-item {
+            display: flex;
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            transition: background-color 0.3s;
+        }
+
+        .notification-item:hover {
+            background-color: #f5f5f5;
+        }
+
+        .notification-item.unread {
+            background-color: #f0f8ff;
+        }
+
+        /* Notification Icon */
+        .notification-icon {
+            margin-right: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+        }
+
+        /* Notification Content */
+        .notification-content {
+            flex: 1;
+        }
+
+        .notification-message {
+            margin-bottom: 5px;
+        }
+
+        .notification-time {
+            font-size: 0.8rem;
+            color: #999;
+        }
+
+        /* Notification Actions */
+        .notification-actions {
+            display: flex;
+            align-items: center;
+        }
+
+        /* Toast Notification */
+        .toast-notification {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            max-width: 300px;
+            background-color: white;
+            border-radius: 5px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.2);
+            display: flex;
+            padding: 10px 15px;
+            align-items: center;
+            animation: slideIn 0.3s forwards;
+            z-index: 1050;
+        }
+
+        .toast-notification.toast-closing {
+            animation: slideOut 0.3s forwards;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        @keyframes slideOut {
+            from { transform: translateX(0); opacity: 1; }
+            to { transform: translateX(100%); opacity: 0; }
+        }
+
+        .toast-icon {
+            margin-right: 10px;
+            font-size: 1.2rem;
+        }
+
+        .toast-content {
+            flex: 1;
+        }
+
+        .toast-close {
+            background: none;
+            border: none;
+            color: #999;
+            font-size: 1.2rem;
+            cursor: pointer;
+            margin-left: 10px;
+        }
+    </style>
+</div>
+</body>
+</html>

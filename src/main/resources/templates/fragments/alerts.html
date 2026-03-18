@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="alerts">
+    <div th:if="${message}" class="alert" th:classappend="${messageType}" th:text="${message}">
+        Alert Message
+    </div>
+</div>
+</body>
+</html>

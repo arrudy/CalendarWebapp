@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Event Group</title>
+    <style>
+        .container { width: 95%; margin: 0 auto; }
+        .card { border: 1px solid #ddd; margin-bottom: 15px; }
+        .card-header { background-color: #f1f1f1; padding: 10px; border-bottom: 1px solid #ddd; }
+        .card-body { padding: 10px; }
+        .btn { padding: 6px 12px; border: 1px solid #ccc; background-color: #f8f9fa; cursor: pointer; }
+        .btn-primary { background-color: #007bff; color: white; }
+        .btn-danger { background-color: #dc3545; color: white; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input, textarea { width: 100%; padding: 8px; box-sizing: border-box; }
+        .error { color: red; margin-top: 5px; }
+        .header, .footer { background-color: #f1f1f1; padding: 10px; text-align: center; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    </style>
+    <meta name="_csrf" th:content="${_csrf?.token}"/>
+    <meta name="_csrf_header" th:content="${_csrf?.headerName}"/>
+</head>
+<body>
+<!-- Header -->
+<!--<div class="header">-->
+<!--    <div class="container">-->
+<!--        <h1>Event Scheduler</h1>-->
+<!--    </div>-->
+<!--</div>-->
+
+<div th:replace="~{fragments/header :: header}"></div>
+
+<!-- Main Content -->
+<div class="container">
+    <div class="card">
+        <div class="card-header">
+            <h2>Edytuj Blok</h2>
+        </div>
+        <div class="card-body">
+            <form th:action="@{/groups/{id}(id=${eventGroup.id})}" th:method="put" th:object="${eventGroup}">
+                <input type="hidden" th:field="*{id}">
+
+                <div class="form-group">
+                    <label for="name">Nazwa Bloku</label>
+                    <input type="text" id="name" th:field="*{name}" required>
+                    <span class="error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></span>
+                </div>
+
+                <div class="form-group">
+                    <label for="description">Opis</label>
+                    <textarea id="description" th:field="*{description}" rows="3"></textarea>
+                    <span class="error" th:if="${#fields.hasErrors('description')}" th:errors="*{description}"></span>
+                </div>
+
+                <!-- The owner field is not editable -->
+                <input type="hidden" th:field="*{ownerId}">  <!--owner-->
+
+                <div style="display: flex; justify-content: space-between;">
+                    <div>
+                        <button type="submit" class="btn btn-primary">Zapisz</button>
+                        <a class="btn" href="#" onclick="history.back(); return false;">Anuluj</a>
+                    </div>
+                    <button type="button" id="deleteGroupBtn" class="btn btn-danger">Usuń Blok</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Group Events Section -->
+    <div class="card" th:if="${!events.isEmpty()}">
+        <div class="card-header">
+            <h3>Wydarzenia w Bloku</h3>
+        </div>
+        <div class="card-body">
+            <table>
+                <thead>
+                <tr>
+                    <th>Nazwa</th>
+                    <th>Data Rozpoczęcia</th>
+                    <th>Data Zakończenia</th>
+                    <th>Zadania</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="event : ${events}">
+                    <td th:text="${event.name}"></td>
+                    <td th:text="${#temporals.format(event.startDate, 'yyyy-MM-dd HH:mm')}"></td>
+                    <td th:text="${#temporals.format(event.endDate, 'yyyy-MM-dd HH:mm')}"></td>
+                    <td>
+                        <a th:href="@{/events/{id}/edit(id=${event.id})}" class="btn">Edytuj</a>
+                        <button type="button" class="btn btn-danger delete-event-btn" th:attr="data-event-id=${event.id}">Usuń</button>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Group Followers Section (if you want to display users following this group) -->
+    <div class="card" th:if="${followers != null && !followers.isEmpty()}">
+        <div class="card-header">
+            <h3>Obserwujący Blok</h3>
+        </div>
+        <div class="card-body">
+            <table>
+                <thead>
+                <tr>
+                    <th>Użytkownik</th>
+                    <th>Obserwuje od</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="follower : ${followers}">
+                    <td th:text="${follower.user.username}"></td>
+                    <td th:text="${#temporals.format(follower.followedAt, 'yyyy-MM-dd')}"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div style="margin-top: 20px;">
+        <a th:href="@{/events/new?groupId={id}(id=${eventGroup.id})}" class="btn btn-primary">Nowe wydarzenie</a>
+    </div>
+</div>
+
+<!-- Footer -->
+<!--<div class="footer">-->
+<!--    <div class="container">-->
+<!--        <p>&copy; 2025 Terminarz Wielodostępowy - Arkadiusz Rudy</p>-->
+<!--    </div>-->
+<!--</div>-->
+
+<footer th:replace="~{fragments/footer :: footer}"></footer>
+
+<script>
+    document.getElementById('deleteGroupBtn').addEventListener('click', function() {
+        if (confirm('Are you sure you want to delete this group? All events in this group will also be deleted.')) {
+            const groupId = [[${eventGroup.id}]];
+            const csrfToken = document.querySelector('meta[name="_csrf"]')?.getAttribute('content');
+            const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.getAttribute('content');
+
+            const headers = {
+                'Content-Type': 'application/json'
+            };
+
+            if (csrfToken && csrfHeader) {
+                headers[csrfHeader] = csrfToken;
+            }
+
+            fetch(`/api/groups/${groupId}`, {
+                method: 'DELETE',
+                headers: headers
+            })
+                .then(response => {
+                    if (response.ok) {
+                        window.location.href = '/groups';
+                    } else {
+                        alert('Failed to delete group');
+                    }
+                });
+        }
+    });
+</script>
+<script>
+    document.querySelectorAll('.delete-event-btn').forEach(button => {
+        button.addEventListener('click', function () {
+            const eventId = this.getAttribute('data-event-id');
+            if (confirm('Are you sure you want to delete this event?')) {
+                const csrfToken = document.querySelector('meta[name="_csrf"]')?.getAttribute('content');
+                const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.getAttribute('content');
+
+                const headers = {
+                    'Content-Type': 'application/json'
+                };
+
+                if (csrfToken && csrfHeader) {
+                    headers[csrfHeader] = csrfToken;
+                }
+
+                fetch(`/events/${eventId}/delete`, {
+                    method: 'DELETE',
+                    headers: headers
+                })
+                    .then(response => {
+                        if (response.ok) {
+                            location.reload(); // reload to update the list
+                        } else {
+                            alert('Failed to delete event');
+                        }
+                    });
+            }
+        });
+    });
+</script>
+</body>
+</html>
